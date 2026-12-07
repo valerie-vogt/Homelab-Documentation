@@ -22,9 +22,9 @@ a breif summary of my proxmox nodes.
 
 
 ## Virtual Machines
-| Name | OS/Template | vCPU | Ram | Storage | Services | Description |
+| Name | OS/Template | vCPU | Ram | Storage | Documentation | Description |
 |---|---|---|---|---|---|---|
-| Miso | ubuntu-26.04-cloudinit | 2 | 2 GB | 20.00 GB | not linked | runs network services |
+| Miso | ubuntu-26.04-cloudinit | 2 | 2 GB | 20.00 GB | [Link](virtual-machines/miso.md) | runs network services |
 | Kimchi | Ubuntu-2024-Cloudinit | 2 | 2 GB | 35.50 GB | services file not added| current VM running all my services, to be rebuild at a later date|
 | Fish | Ubuntu-2024-Cloudinit | 3 | 4 GB | 99.50 GB | None | Unused VM to be removed|
 
