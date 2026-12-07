@@ -1,10 +1,9 @@
-docker-compose.yml
 # this is the same as compose file found on pi-hole repo. changed password to point to .env
 # More info at https://github.com/pi-hole/docker-pi-hole/ and https://docs.pi-hole.net/
 services:
   pihole:
     container_name: pihole
-    image: pihole/pihole:latest
+    image: pihole/pihole:2026.11.0
     ports:
       # DNS Ports
       - "53:53/tcp"
