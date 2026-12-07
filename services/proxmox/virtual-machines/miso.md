@@ -74,7 +74,7 @@ scsi0: local-lvm:vm-101-disk-0,size=20G
 ### 2. confirm vm network and disk size
 on personal computer:
 ```
-ssh valerie@10.0.0.5 'df -h /; ip -4 a'
+ssh admin@10.0.0.5 'df -h /; ip -4 a'
 ```
 on vm:
 ```
