@@ -11,7 +11,7 @@ Virtual machine to run various network related services.
 ## Services Running
 | service | documentation | Description |
 |---|---|---
-| Pi-Hole| TBA | local DNS, DNS filtering, DHCP server|
+| Pi-Hole| [Link](../../pi-hole/pi-hole.md) | local DNS, DNS filtering, DHCP server|
 | tailscale | TBA | Secure connection to homelab via Wireguard mesh network|
 
 ## Decisions
