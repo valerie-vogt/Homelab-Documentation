@@ -1,7 +1,14 @@
 # VM miso: network services (VM 101)
 Virtual machine to run various network related services.
 
-## services running
+## Table of Contents
+- [Services running](#Services-Running)
+- [Decisions made](#Decisions)
+- [Installation](#Install)
+    - [Verify Installation](#Verify)
+    - [Gotchas](#Gotchas)
+
+## Services Running
 | service | documentation | Description |
 |---|---|---
 | Pi-Hole| TBA | local DNS, DNS filtering, DHCP server|
@@ -16,7 +23,7 @@ Virtual machine to run various network related services.
 | IP | static, 10.0.0.5/24 | .2-99 are reserved for static infrastructure, for my network .5 is next available  |
 | Start at host boot | yes | in a power outage the dns and dhcp server running on this server will require full uptime |
 
-## Steps
+## Install
 for this machine im cloning from my [ubuntu-26.04-server-cloudimg](../templates/ubuntu-26.04-cloudinit.md) template.
 ### 1. Clone the template
 ```
