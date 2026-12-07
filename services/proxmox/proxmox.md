@@ -10,7 +10,7 @@
 ## Templates 
 | Name | OS | Purpose | install |
 |---|---|---|---|
-| Ubuntu-2024-Cloudinit | Ubuntu 24.04 | general purpose minimal Ubuntu | [Outside Guide](https://technotim.com/posts/cloud-init-cloud-image/) |
+| ubuntu-26.04-cloudinit | Ubuntu 24.04 | general purpose minimal Ubuntu template | [link](/templates/ubuntu-26.04-cloudinit.md) |
 
 
 ## Virtual Machines
