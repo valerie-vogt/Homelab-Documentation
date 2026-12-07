@@ -10,7 +10,7 @@
 ## Templates 
 | Name | OS | Purpose | install |
 |---|---|---|---|
-| ubuntu-26.04-cloudinit | Ubuntu 24.04 | general purpose minimal Ubuntu template | [link](services/proxmox/templates/ubuntu-26.04-cloudinit.md) |
+| ubuntu-26.04-cloudinit | Ubuntu 24.04 | general purpose minimal Ubuntu template | [link](/proxmox/templates/ubuntu-26.04-cloudinit.md) |
 
 
 ## Virtual Machines
