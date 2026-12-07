@@ -3,7 +3,7 @@ a breif summary of my proxmox nodes.
 ## Table of Contents
 - [Hardware](#Hardware)
 - [Templates](#Templates)
-- [Virtual Machines](#Virtual Machines)
+- [Virtual Machines](#Virtual-Machines)
 - [Installation](#Install)
 
 ## Hardware
