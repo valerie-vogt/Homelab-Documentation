@@ -1,6 +1,5 @@
 # Ubuntu 26.04 cloud-init template (VM 9001)
 
-## What and why
 VM template to quickly clone and spin up pre-configured ubuntu 26.04 virtual machines
 
 ## Decisions
@@ -10,7 +9,6 @@ VM template to quickly clone and spin up pre-configured ubuntu 26.04 virtual mac
 | Image type | release, server | in favor of daily to ensure stability, server image as there is no need for a desktop environment  |
 
 ## Steps
-Each step: a heading, the command, one line on what it does.
 
 ### 1. Download and verify the image
 ```
