@@ -23,7 +23,7 @@ services:
     networks:
       pihole_net:
         # Must be inside the --ip-range used to create the network
-        ipv4_address: 10.0.0.6
+        ipv4_address: ${PIHOLE_IP}
     # MACVLAN-END
     # BRIDGE-START
 #    ports:
@@ -39,7 +39,7 @@ services:
     # BRIDGE-END
     environment:
       # Set the appropriate timezone for your location (https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), e.g:
-      TZ: 'America/Detroit'
+      TZ: ${TZ}
       # Set a password to access the web interface. Not setting one will result in a random password being assigned
       FTLCONF_webserver_api_password: ${PASSWORD}
       # BRIDGE-START
