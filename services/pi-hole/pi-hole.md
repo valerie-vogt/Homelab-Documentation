@@ -20,12 +20,20 @@ As a DHCP server, it gives every network client an IP address and sets Pi-hole a
 
 You can run Pi-hole as a DNS filter only, or as a DNS filter and DHCP server. This guide covers both. They use the same Docker Compose file. A `sed` command switches between modes.
 
+For macvlan mode, a script can do the setup for you. See [Option C](#option-c-script-macvlan).
+
 ## Prerequisites
 - An Ubuntu host. This guide uses [Miso](../proxmox/virtual-machines/miso.md).
 - [Docker Engine with the Compose plugin](https://docs.docker.com/engine/install/ubuntu/) installed on the host.
+- Your user is in the `docker` group, or you use `sudo`.
+- `wget` and `dnsutils` (for `dig`) installed on the host.
 - Internet access from the host.
 - A shell with `sudo` on the host.
-- For macvlan only: your LAN subnet and gateway, the name of the host's network interface (`ip -br link`), and two unused IP addresses (one for Pi-hole, one for the shim).
+- For macvlan only:
+  - A wired network interface. Macvlan does not work on Wi-Fi.
+  - Your LAN subnet and gateway.
+  - The name of the host's network interface (`ip -br link`).
+  - Two unused IP addresses (one for Pi-hole, one for the shim).
 
 ## Decisions
 | Choice              | Picked                                               | Why                                                                                                                                                                                 |
@@ -34,6 +42,7 @@ You can run Pi-hole as a DNS filter only, or as a DNS filter and DHCP server. Th
 | Image tag           | `pihole/pihole:2026.11.0`                            | A new version can need config changes. If a pull grabs a version my configs aren't updated for, it can break everything. A pinned version only changes when I choose to update it.  |
 | Docker network      | Macvlan by default. Bridge is commented out.         | Bridge is simple, but DHCP broadcasts can't cross it. Macvlan gives Pi-hole its own MAC address and IP on the LAN. See [Bridge or macvlan](#bridge-or-macvlan).                     |
 | Compose file        | One `docker-compose.yml`                             | One file is easier to maintain. The bridge settings stay in the file as comments. A `sed` command switches modes.                                                                   |
+| Setup method        | Script for macvlan. Manual steps for bridge.         | The script does steps 1, 2, and B2 to B5 in one run. It checks input, waits for the container to be healthy, and stops on errors. The manual steps stay for learning and for bridge mode. |
 | IP plan (macvlan)   | Host `10.0.0.5`, Pi-hole `10.0.0.6`, shim `10.0.0.7` | Each one needs its own address. The Pi-hole address is fixed so clients can always find it.                                                                                         |
 | Host shim (macvlan) | `pihole-shim` interface on the host                  | The host can't talk to its own macvlan containers. The shim gives the host a path to Pi-hole.                                                                                       |
 | Shim persistence    | systemd service                                      | Commands run with `ip` are lost at reboot. A service recreates the shim at every boot.                                                                                              |
@@ -57,7 +66,7 @@ If you keep DHCP on your router and only want DNS filtering, use bridge. If you 
 | Setting | Macvlan (default) | Bridge (commented out) |
 |---|---|---|
 | Ports | None | 53, 80, 443, 123 |
-| Network | `pihole_net` (created by hand) | Docker default |
+| Network | `pihole_net` (created by hand or by the script) | Docker default |
 | Fixed IP | `10.0.0.6` | None. Pi-hole uses the host's IP. |
 | DNS listening mode | Default | `ALL` |
 | DHCP server | Yes | No |
@@ -67,7 +76,7 @@ In this guide, `<pihole-ip>` means `10.0.0.6` in macvlan mode and `10.0.0.5` in 
 ## Steps
 
 ### Common setup
-Do these two steps for both modes.
+Do these two steps for both modes. Skip them if you use [Option C](#option-c-script-macvlan). The script does them for you.
 
 #### 1. Download the Docker Compose and .env files
 Run on the host, in the folder where Pi-hole will live:
@@ -76,12 +85,14 @@ wget https://raw.githubusercontent.com/valerie-vogt/Homelab-Documentation/main/s
 ```
 Downloads the Compose file and an example `.env` file. The Compose file starts in macvlan mode.
 
+If `docker-compose.yml` already exists, `wget` saves the new file as `docker-compose.yml.1`, and Compose keeps using the old file. Delete the old file first, or add `-O docker-compose.yml`.
+
 #### 2. Set the Pi-hole password
 Run on the host:
 ```bash
 mv ./.env.example ./.env; nano .env
 ```
-Renames `.env.example` to `.env` and opens it. Replace `changeme` with your own password. Never commit the `.env` file.
+Renames `.env.example` to `.env` and opens it. Replace `changeme` with your own password. If the password has `$`, `#`, or spaces, wrap it in single quotes. Never commit the `.env` file.
 
 ### Option A: Bridge (DNS filter only)
 Pi-hole is not the DHCP server in this mode. Your router keeps DHCP.
@@ -213,6 +224,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+ExecStartPre=-/usr/sbin/ip link del pihole-shim
 ExecStart=/usr/sbin/ip link add pihole-shim link eth0 type macvlan mode bridge
 ExecStart=/usr/sbin/ip addr add 10.0.0.7/32 dev pihole-shim
 ExecStart=/usr/sbin/ip link set pihole-shim up
@@ -222,12 +234,8 @@ ExecStop=/usr/sbin/ip link del pihole-shim
 [Install]
 WantedBy=multi-user.target
 ```
-`Type=oneshot` runs the commands once. `RemainAfterExit=yes` keeps the service marked active after they finish.
+`Type=oneshot` runs the commands once. `RemainAfterExit=yes` keeps the service marked active after they finish. The `-` in `ExecStartPre=-` tells systemd to ignore a failure. This line deletes any old shim, such as the one from step B3, so the service never fails with "File exists".
 
-If you already ran step B3, delete the manual shim first. If you do not, the service fails with "File exists":
-```bash
-sudo ip link del pihole-shim
-```
 Then enable the service:
 ```bash
 sudo systemctl daemon-reload
@@ -239,13 +247,16 @@ Run on the host:
 ```bash
 docker compose up -d
 ```
-Starts the Pi-hole container in the background.
+Starts the Pi-hole container in the background. Pi-hole needs up to a minute to start. Wait until `docker ps` shows `(healthy)` before you test.
 
 #### B6. Enable DHCP
-1. Turn off DHCP on your router. If two DHCP servers run, clients get conflicting leases. In my case my DHCP runs on Kimchi running another instance of pi-hole. kimchi will be removed after the switch.
+1. Turn off DHCP on your router. If two DHCP servers run, clients get conflicting leases. My DHCP server runs on Kimchi, on another Pi-hole instance. I turn it off before I enable DHCP here. I remove Kimchi after the switch.
 2. Open `http://10.0.0.6/admin` and log in.
 3. Go to **Settings > DHCP**.
 4. Set the IP range and gateway. Enable the DHCP server.
+
+Keep the host, Pi-hole, and shim addresses outside the DHCP range.
+
 ##### My Settings
 
 | Setting     | Value         |
@@ -255,7 +266,31 @@ Starts the Pi-hole container in the background.
 | Router      | 10.0.0.1      |
 | Netmask     | 255.255.255.0 |
 
- 
+### Option C: Script (macvlan)
+The script runs steps 1, 2, and B2 to B5. You still do B6 (DHCP) by hand.
+
+Run on the host, in the folder where Pi-hole will live:
+```bash
+wget -O setup.sh https://raw.githubusercontent.com/valerie-vogt/Homelab-Documentation/main/services/pi-hole/setup.sh
+bash setup.sh
+```
+The script asks for the subnet, interface, gateway, Pi-hole address, shim address, and web password. Then it:
+1. Creates the `pihole_net` network.
+2. Creates and starts the shim service.
+3. Downloads the Compose file and writes `.env`.
+4. Starts Pi-hole.
+5. Waits for the container to be healthy (up to 3 minutes).
+6. Tests DNS with `dig`.
+
+The script checks that:
+- Docker, the Compose plugin, and `wget` are present.
+- Each address is inside the subnet. It is not the network address, the broadcast address, a host address, or a duplicate.
+- The interface is not Wi-Fi.
+- An existing `pihole_net` is macvlan with a single-address range.
+
+If `pihole_net` or the shim service already exists, the script reuses it. If `docker-compose.yml` or `.env` exists, the script keeps it or asks first.
+
+After it finishes, go to [Step B6](#b6-enable-dhcp).
 
 ## Verify
 
@@ -266,7 +301,7 @@ Run on the host:
 ```bash
 docker ps
 ```
-The `pihole` container should show a status of `Up`.
+The `pihole` container should show `Up` and `(healthy)`. If it shows `(health: starting)`, wait and run the command again.
 
 #### 2. Check that DNS resolves
 Run on another computer on the network:
@@ -320,7 +355,7 @@ Renew the lease on another computer. Its DNS server should be `10.0.0.6`. The le
 
 ## Gotchas
 **Problem:** `docker compose up -d` says the network `pihole_net` is declared as external, but could not be found.
-**Fix:** The Compose file starts in macvlan mode. Create the network (step B2), or switch the file to bridge mode (step A5).
+**Fix:** The Compose file starts in macvlan mode. Create the network (step B2 or the script), or switch the file to bridge mode (step A5).
 
 **Problem:** In bridge mode, Pi-hole can't use port 53, because the `systemd-resolved` stub listener already uses it.
 **Fix:** Set `DNSStubListener=no` in `/etc/systemd/resolved.conf` (step A2).
@@ -332,7 +367,7 @@ Renew the lease on another computer. Its DNS server should be `10.0.0.6`. The le
 **Fix:** Restart `systemd-resolved` (step A4). The change only applies after a restart.
 
 **Problem:** In bridge mode, clients get no DHCP lease from Pi-hole.
-**Fix:** DHCP broadcasts do not cross Docker's NAT. Switch to macvlan (Option B).
+**Fix:** DHCP broadcasts do not cross Docker's NAT. Switch to macvlan (Option B or C).
 
 **Problem:** In macvlan mode, the host can't ping or reach Pi-hole at `10.0.0.6`, but other computers can.
 **Fix:** Macvlan blocks traffic between the host and its containers. Create the shim and the route (steps B3 and B4).
@@ -340,14 +375,29 @@ Renew the lease on another computer. Its DNS server should be `10.0.0.6`. The le
 **Problem:** The shim disappears after a reboot.
 **Fix:** Commands run with `ip` are not saved. Use the systemd service (step B4).
 
-**Problem:** The service fails with "File exists."
-**Fix:** The manual shim from step B3 still exists. Delete it with `sudo ip link del pihole-shim`, then restart the service.
+**Problem:** The shim service fails with "File exists."
+**Fix:** An old shim exists. The `ExecStartPre=-` line in the unit file removes it. If the error stays, delete the shim with `sudo ip link del pihole-shim` and restart the service.
 
 **Problem:** In macvlan mode, clients get no DHCP lease.
 **Fix:** If the router's DHCP is still on, turn it off. Then check that the container has `NET_ADMIN`.
 
 **Possible Problem:** In macvlan mode, the host reaches `10.0.0.6`, but other computers can't, or the reverse.
-**Fix:** Check the Proxmox firewall settings on Miso's network device. MAC filtering can drop the macvlan MAC address. 
+**Fix:** Check the Proxmox firewall settings on Miso's network device. MAC filtering can drop the macvlan MAC address.
+
+**Problem:** Macvlan gets no traffic, or the script rejects the interface.
+**Fix:** Macvlan does not work on Wi-Fi. Use the wired interface.
+
+**Problem:** `dig` fails right after `docker compose up -d`.
+**Fix:** Pi-hole needs time to start. Wait until `docker ps` shows `(healthy)`, then test. The script does this for you.
+
+**Problem:** `docker ps` shows `(healthy)`, but `dig` still fails from the host.
+**Fix:** DNS works inside the container, so check the network path. Check the shim (`systemctl status pihole-shim.service`) and the route (`ip route | grep <pihole-ip>`).
+
+**Problem:** `wget` saves `docker-compose.yml.1`, and `docker compose up` uses old settings.
+**Fix:** Use `wget -O docker-compose.yml`. The script does this.
+
+**Problem:** A password with `$`, `#`, or spaces breaks `.env`.
+**Fix:** Wrap the value in single quotes. A single quote inside the password is not allowed.
 
 **Problem:** The `sed` switch changes nothing, or `docker compose config -q` shows an error.
 **Fix:** The marker lines in `docker-compose.yml` were moved or renamed. Restore the file from `docker-compose.yml.bak`, or download it again (step 1).
@@ -362,11 +412,17 @@ Renew the lease on another computer. Its DNS server should be `10.0.0.6`. The le
 - How macvlan gives a container its own MAC address and IP on the LAN.
 - Why the host can't reach its own macvlan containers, and how a shim fixes it.
 - Writing a `oneshot` systemd service to make network setup persistent.
+- Using `ExecStartPre=-` to make a systemd unit safe to run again.
 - Using `sed` with marker comments to switch a config file between two modes.
+- Waiting for a container with its Docker health status (`docker inspect`), not with a fixed delay.
+- Computing a network address and broadcast address with bash bit math.
+- Why bash reads `08` as octal, and how `10#` fixes it.
+- Checking user input for range and duplicates, not only format.
 - Security relevance:
   - DNS filtering blocks known malicious domains before a connection is made.
   - Checking listening ports is how you find exposed services and reduce attack surface.
   - Keeping the password in a `.env` file, out of the repo, separates secrets from config.
+  - `umask 077` stops a secrets file from being world-readable, even for a moment.
   - A separate IP lets you write firewall rules for Pi-hole alone.
 
 ## References
